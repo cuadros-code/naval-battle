@@ -1,0 +1,1 @@
+{"version":"0.0.1","configurations":[{"name":"battle-paper","runtimeExecutable":"npm","runtimeArgs":["run","dev"],"port":3000}]}

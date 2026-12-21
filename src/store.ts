@@ -1,0 +1,180 @@
+import { io } from "socket.io-client";
+import { create } from "zustand";
+import { type Cell, type LastShot, type Reply, type Session, type Ship, type View, randomFleet } from "../shared/rules.ts";
+import { sounds } from "./sound.ts";
+
+export type Side = "me" | "foe";
+export interface Effect extends LastShot { board: Side }
+interface State {
+  online: boolean;
+  /** Intentando volver a una partida guardada. */
+  resuming: boolean;
+  session: Session | null;
+  view: View | null;
+  /** Hoja que muestra la cámara. */
+  look: Side;
+  aim: Cell | null;
+  draft: Ship[];
+  /** Hay una animación en curso o un disparo sin confirmar. */
+  busy: boolean;
+  flying: Effect | null;
+  impact: Effect | null;
+  notice: string | null;
+  /** Fin del turno en el reloj de este equipo, o null si no corre. */
+  ends: number | null;
+}
+export const useGame = create<State>(() => ({
+  online: false, resuming: false, session: null, view: null, look: "me", aim: null,
+  draft: randomFleet(), busy: false, flying: null, impact: null, notice: null, ends: null,
+}));
+const { setState: set, getState: get } = useGame;
+
+/** Ritmo y sonido de cada disparo. Cada versión del juego puede sustituirlos. */
+export const stage = {
+  sounds: sounds as Record<keyof typeof sounds, () => void>,
+  timing: (e: Effect) => ({ pan: 700, fly: 700, hold: e.sunk !== null ? 1500 : 850 }),
+  /** Las partidas creadas aquí tienen tiempo límite por turno. */
+  timed: false,
+};
+let endWait: (() => void) | null = null;
+/** Adelanta la animación en curso. */
+export const skip = () => endWait?.();
+const pause = (ms: number) => new Promise<void>((r) => {
+  const done = () => { clearTimeout(t); endWait = null; r(); };
+  const t = setTimeout(done, ms);
+  endWait = done;
+});
+
+const socket = io({ autoConnect: false, reconnectionDelayMax: 2000 });
+
+let noticeTimer = 0;
+export function notify(notice: string) {
+  set({ notice });
+  clearTimeout(noticeTimer);
+  noticeTimer = window.setTimeout(() => set({ notice: null }), 3500);
+}
+
+async function send<T = object>(event: string, payload: object = {}): Promise<Reply<T>> {
+  if (!socket.connected) return { ok: false, error: "Sin conexión. Reintentando…" };
+  try { return await socket.timeout(5000).emitWithAck(event, payload); }
+  catch { return { ok: false, error: "El servidor no responde. Prueba otra vez." }; }
+}
+
+// ---- Sesión: sessionStorage distingue pestañas; localStorage sobrevive a cerrar el navegador.
+const KEY = "battle-paper";
+function saved(): { s: Session; takeover: boolean } | null {
+  const tab = sessionStorage.getItem(KEY), device = localStorage.getItem(KEY);
+  const raw = tab ?? device;
+  return raw ? { s: JSON.parse(raw), takeover: !!tab } : null;
+}
+function save(session: Session) {
+  sessionStorage.setItem(KEY, JSON.stringify(session));
+  localStorage.setItem(KEY, JSON.stringify(session));
+  history.replaceState(null, "", `?sala=${session.code}`);
+  set({ session });
+}
+function goHome(message?: string) {
+  sessionStorage.removeItem(KEY);
+  localStorage.removeItem(KEY);
+  history.replaceState(null, "", location.pathname);
+  queue.length = 0;
+  set({ session: null, view: null, look: "me", aim: null, draft: randomFleet(), flying: null, impact: null, busy: false, ends: null });
+  if (message) notify(message);
+}
+export const invitedTo = () => new URLSearchParams(location.search).get("sala")?.toUpperCase() ?? "";
+
+async function enter(event: "create" | "join", payload: object) {
+  const r = await send<Session>(event, payload);
+  if (r.ok) save({ code: r.code, token: r.token, lanUrl: r.lanUrl });
+  else notify(r.error);
+}
+export const createRoom = (name: string) => enter("create", { name, timed: stage.timed });
+export const joinRoom = (code: string, name: string) => enter("join", { code, name });
+
+export async function placeFleet() {
+  const r = await send("place", { ships: get().draft });
+  if (!r.ok) notify(r.error);
+}
+export async function fire() {
+  const { aim, busy } = get();
+  if (!aim || busy) return;
+  set({ busy: true });
+  const r = await send("fire", aim);
+  if (r.ok) set({ aim: null });
+  else { set({ busy: false }); notify(r.error); }
+}
+export async function askRematch() {
+  const r = await send("rematch");
+  if (!r.ok) notify(r.error);
+}
+export async function leave() { await send("leave"); goHome(); }
+
+// ---- Los estados se muestran en orden, esperando a que cada disparo termine de verse.
+const queue: View[] = [];
+let draining = false;
+async function drain() {
+  if (draining) return;
+  draining = true;
+  while (queue.length) await present(queue.shift()!);
+  draining = false;
+  const { view } = get();
+  if (view?.phase === "playing" && view.turn === view.seat) socket.emit("ready");
+}
+async function present(next: View) {
+  const prev = get().view;
+  const shot = next.lastShot;
+  const turnLook: Side = next.phase === "over" || (next.phase === "playing" && next.turn === next.seat) ? "foe" : "me";
+  if (prev?.phase === "playing" && shot && shot.id > (prev.lastShot?.id ?? 0)) {
+    const board: Side = shot.by === next.seat ? "foe" : "me";
+    const effect = { ...shot, board };
+    const { sounds } = stage, time = stage.timing(effect);
+    set({ busy: true });
+    if (get().look !== board) { set({ look: board }); await pause(time.pan); }
+    set({ flying: effect });
+    sounds.throw();
+    await pause(time.fly);
+    if (!get().session) return;
+    set({ view: { ...next, turn: prev.turn, phase: "playing", winner: null }, flying: null, impact: effect });
+    sounds[shot.sunk !== null ? "sunk" : shot.hit ? "hit" : "miss"]();
+    if (shot.hit) navigator.vibrate?.(shot.sunk !== null ? [80, 50, 160] : 70);
+    await pause(time.hold);
+    if (!get().session) return;
+    if (next.phase === "over") sounds[next.winner === next.seat ? "win" : "lose"]();
+    else if (next.turn !== prev.turn && next.turn === next.seat) sounds.turn();
+    set({ view: next, look: turnLook, busy: false });
+    return;
+  }
+  if (next.phase === "placing" && prev?.phase !== "placing") set({ draft: randomFleet(), aim: null, impact: null });
+  // Cambió el turno sin disparo: se agotó el tiempo.
+  if (prev?.phase === "playing" && next.phase === "playing" && prev.turn !== next.turn) {
+    const late = prev.turn === prev.seat;
+    notify(late ? "Se acabó tu tiempo. Pierdes el turno." : `A ${next.foe!.name} se le acabó el tiempo. Te toca.`);
+    set({ aim: null });
+    if (!late) stage.sounds.turn();
+  }
+  const changed = !prev || prev.phase !== next.phase || prev.turn !== next.turn;
+  set({ view: next, busy: false, ...(changed && { look: turnLook }) });
+}
+
+export function start() {
+  if (saved()) set({ resuming: true });
+  socket.on("connect", async () => {
+    const old = saved();
+    const invite = invitedTo();
+    // Una invitación a otra sala tiene prioridad sobre la partida guardada.
+    if (old && (old.takeover || !invite || invite === old.s.code)) {
+      const r = await send<Session>("resume", { ...old.s, takeover: old.takeover });
+      if (r.ok) save({ code: r.code, token: r.token, lanUrl: r.lanUrl });
+      else if (old.takeover) goHome(r.error);
+      // Si otra pestaña del mismo equipo la tiene abierta, no se toca su sesión.
+    }
+    set({ online: true, resuming: false });
+  });
+  socket.on("disconnect", () => set({ online: false }));
+  socket.on("state", (v: View) => { queue.push(v); void drain(); });
+  socket.on("clock", (left: number | null) => set({ ends: left === null ? null : performance.now() + left }));
+  socket.on("closed", (message: string) => goHome(message));
+  // Al desbloquear el celular, reconectar sin esperar.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && !socket.connected) socket.connect(); });
+  socket.connect();
+}
