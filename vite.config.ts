@@ -3,6 +3,6 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react()],
-  // Dos versiones con el mismo servidor: "/" (papel) y "/mar/" (realista).
-  build: { chunkSizeWarningLimit: 1500, rollupOptions: { input: { papel: "index.html", mar: "mar/index.html" } } },
+  // Dos versiones con el mismo servidor: "/" (Mar Abierto) y "/papel/".
+  build: { chunkSizeWarningLimit: 1500, rollupOptions: { input: { mar: "index.html", papel: "papel/index.html" } } },
 });

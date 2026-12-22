@@ -3,13 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#f3b62f" />
+    <meta name="theme-color" content="#0b1013" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23e2382d' d='M1 13l8 13h14l8-13-10 6-5-14-5 14z'/%3E%3C/svg%3E" />
-    <title>Batalla de papel</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230b1013'/%3E%3Cpath fill='%23e8e4da' d='M2 19h5l1-4h5l1-6h2v6h5l2 4h7l-3 6H5z'/%3E%3C/svg%3E" />
+    <title>Mar Abierto</title>
   </head>
   <body>
+    <canvas id="sea"></canvas>
+    <output id="tag" aria-hidden="true" hidden></output>
+    <div id="lock" aria-hidden="true" hidden></div>
+    <div id="flight" aria-hidden="true" hidden>
+      <strong id="leg"></strong>
+      <svg viewBox="0 -2 300 50" preserveAspectRatio="none">
+        <clipPath id="run"><rect id="cut" y="-4" height="56" width="0" /></clipPath>
+        <path class="sea" d="M0 44H300" /><path id="path" /><path id="done" clip-path="url(#run)" /><circle id="dot" r="3.6" />
+      </svg>
+      <dl><div><dt>Distancia</dt><dd id="dist"></dd></div><div><dt>Velocidad</dt><dd id="speed"></dd></div><div><dt>Altitud</dt><dd id="alt"></dd></div></dl>
+    </div>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/mar/main.tsx"></script>
   </body>
 </html>

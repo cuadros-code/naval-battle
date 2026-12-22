@@ -2,8 +2,8 @@
 
 Batalla naval para dos personas, cada una en su celular y en tiempo real. En Mar Abierto también se puede jugar solo contra la máquina. Hay dos versiones con las mismas reglas y el mismo servidor:
 
-- `/` **Batalla de papel**: hoja de cuaderno y barcos de origami.
-- `/mar/` **Mar Abierto**: realista, con océano, buques a escala y cámaras de cine.
+- `/` **Mar Abierto**: realista, con océano, buques a escala y cámaras de cine. Los enlaces antiguos con `/mar/` siguen funcionando.
+- `/papel/` **Batalla de papel**: hoja de cuaderno y barcos de origami.
 
 ## Jugar en la misma Wi-Fi
 
@@ -15,13 +15,13 @@ npm install
 npm start
 ```
 
-Abre `http://localhost:3000/mar/` (o sin `mar/` para la versión de papel) en el computador o la dirección de red que aparece en la terminal en un celular. Crea la partida y pide a la otra persona que escanee el QR.
+Abre `http://localhost:3000` (o `http://localhost:3000/papel/` para la versión de papel) en el computador o la dirección de red que aparece en la terminal en un celular. Crea la partida y pide a la otra persona que escanee el QR.
 
 ## Jugar a distancia
 
 Hay que publicar el proyecto en un hosting que ejecute Node de forma continua y admita WebSockets. Usa una sola instancia: las partidas viven en memoria y se pierden al reiniciar.
 
-- Construcción: `npm install && npm run build`
+- Construcción: `npm install --include=dev && npm run build`
 - Inicio: `npm run serve` (usa la variable `PORT`)
 
 ## Reglas
