@@ -1,10 +1,11 @@
 export const SIZE = 10;
+/** Eslora de cada buque; sus nombres están en `src/i18n.ts`. */
 export const FLEET = [
-  { name: "Portaaviones", len: 5 },
-  { name: "Acorazado", len: 4 },
-  { name: "Crucero", len: 3 },
-  { name: "Submarino", len: 3 },
-  { name: "Destructor", len: 2 },
+  { len: 5 },
+  { len: 4 },
+  { len: 3 },
+  { len: 3 },
+  { len: 2 },
 ] as const;
 
 export interface Cell { x: number; y: number }
@@ -33,8 +34,7 @@ export interface SideView {
   /** Ya gastó su único cambio de posición. */
   moved: boolean;
 }
-/** Niveles de la máquina. */
-export const LEVELS = ["Recluta", "Oficial", "Almirante"] as const;
+/** Nivel de la máquina, de menor a mayor. */
 export type Level = 0 | 1 | 2;
 /** En una bomba nuclear, (x, y) es una casilla acertada si la hubo y `sunk` el primer hundido; el detalle va en `nuke`. */
 export interface LastShot extends Shot { id: number; by: Seat; sunk: number | null; nuke?: { cells: Cell[]; hits: number; sunk: number[] } }
@@ -59,7 +59,7 @@ export type Reply<T = object> = ({ ok: true } & T) | { ok: false; error: string 
 export const cellName = (c: Cell) => "ABCDEFGHIJ"[c.x] + (c.y + 1);
 /** Las dos casillas de una bomba nuclear: `c` y la siguiente a la derecha (`h`) o hacia abajo. */
 export const nukeCells = (c: Cell, h: boolean): Cell[] => [{ x: c.x, y: c.y }, h ? { x: c.x + 1, y: c.y } : { x: c.x, y: c.y + 1 }];
-export const cellNames = (cells: Cell[]) => cells.map(cellName).join(" y ");
+export const cellNames = (cells: Cell[]) => cells.map(cellName).join(" + ");
 export const sameCell = (a: Cell, b: Cell) => a.x === b.x && a.y === b.y;
 export const isCell = (c: any): c is Cell =>
   !!c && [c.x, c.y].every((n) => Number.isInteger(n) && n >= 0 && n < SIZE);

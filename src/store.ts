@@ -1,6 +1,7 @@
 import { io } from "socket.io-client";
 import { create } from "zustand";
 import { type Cell, type LastShot, type Level, type Reply, type Session, type Ship, type View, randomFleet } from "../shared/rules.ts";
+import { DEFAULT_NAME, LEVELS, fromServer, tr } from "./i18n.ts";
 import { sounds } from "./sound.ts";
 
 export type Side = "me" | "foe";
@@ -61,9 +62,12 @@ export function notify(notice: string) {
 }
 
 async function send<T = object>(event: string, payload: object = {}): Promise<Reply<T>> {
-  if (!socket.connected) return { ok: false, error: "Sin conexión. Reintentando…" };
-  try { return await socket.timeout(5000).emitWithAck(event, payload); }
-  catch { return { ok: false, error: "El servidor no responde. Prueba otra vez." }; }
+  if (!socket.connected) return { ok: false, error: tr("Connection lost. Retrying…", "Sin conexión. Reintentando…") };
+  try {
+    const r: Reply<T> = await socket.timeout(5000).emitWithAck(event, payload);
+    return r.ok ? r : { ok: false, error: fromServer(r.error) };
+  }
+  catch { return { ok: false, error: tr("The server isn't responding. Try again.", "El servidor no responde. Prueba otra vez.") }; }
 }
 
 // ---- Sesión: sessionStorage distingue pestañas; localStorage sobrevive a cerrar el navegador.
@@ -94,8 +98,8 @@ async function enter(event: "create" | "join", payload: object) {
   if (r.ok) save({ code: r.code, token: r.token, lanUrl: r.lanUrl });
   else notify(r.error);
 }
-export const createRoom = (name: string, bot?: Level) => enter("create", { name, timed: stage.timed, bot });
-export const joinRoom = (code: string, name: string) => enter("join", { code, name });
+export const createRoom = (name: string, bot?: Level) => enter("create", { name: name.trim() || DEFAULT_NAME, timed: stage.timed, bot });
+export const joinRoom = (code: string, name: string) => enter("join", { code, name: name.trim() || DEFAULT_NAME });
 
 export async function placeFleet() {
   const r = await send("place", { ships: get().draft });
@@ -155,20 +159,20 @@ async function present(next: View) {
     if (!get().session) return;
     if (next.phase === "over") sounds[next.winner === next.seat ? "win" : "lose"]();
     else if (next.turn !== prev.turn && next.turn === next.seat) sounds.turn();
-    if (next.phase === "playing" && next.me.nuke && !prev.me.nuke) notify("Dos impactos seguidos: tienes una bomba nuclear.");
-    if (next.phase === "playing" && next.foe?.nuke && !prev.foe?.nuke) notify(`${next.foe.name} tiene una bomba nuclear.`);
+    if (next.phase === "playing" && next.me.nuke && !prev.me.nuke) notify(tr("Two hits in a row: you have a nuclear bomb.", "Dos impactos seguidos: tienes una bomba nuclear."));
+    if (next.phase === "playing" && next.foe?.nuke && !prev.foe?.nuke) notify(tr(`${next.foe.name} has a nuclear bomb.`, `${next.foe.name} tiene una bomba nuclear.`));
     set({ view: next, look: turnLook, busy: false });
     return;
   }
   if (next.phase === "placing" && prev?.phase !== "placing") set({ draft: randomFleet(), aim: null, nuke: false, impact: null });
   if (prev && (prev.turn !== next.turn || prev.phase !== next.phase)) set({ moving: false, moveTo: null });
   const sailed = !prev || prev.phase !== "playing" ? null : next.me.moved && !prev.me.moved ? "me" : next.foe?.moved && !prev.foe?.moved ? "foe" : null;
-  if (sailed) notify(sailed === "me" ? "Tu buque ya está en su nuevo puesto." : `${next.foe!.name} movió un buque. Te toca.`);
+  if (sailed) notify(sailed === "me" ? tr("Your ship is in its new position.", "Tu buque ya está en su nuevo puesto.") : tr(`${next.foe!.name} moved a ship. Your turn.`, `${next.foe!.name} movió un buque. Te toca.`));
   if (sailed === "foe") stage.sounds.turn();
   // Cambió el turno sin disparo ni movimiento: se agotó el tiempo.
   if (!sailed && prev?.phase === "playing" && next.phase === "playing" && prev.turn !== next.turn) {
     const late = prev.turn === prev.seat;
-    notify(late ? "Se acabó tu tiempo. Pierdes el turno." : `A ${next.foe!.name} se le acabó el tiempo. Te toca.`);
+    notify(late ? tr("Time's up. You lose your turn.", "Se acabó tu tiempo. Pierdes el turno.") : tr(`${next.foe!.name} ran out of time. Your turn.`, `A ${next.foe!.name} se le acabó el tiempo. Te toca.`));
     if (late) set({ aim: null }); // si se le acabó al rival, se conserva el blanco preparado
     if (!late) stage.sounds.turn();
   }
@@ -191,9 +195,9 @@ export function start() {
     set({ online: true, resuming: false });
   });
   socket.on("disconnect", () => set({ online: false }));
-  socket.on("state", (v: View) => { queue.push(v); void drain(); });
+  socket.on("state", (v: View) => { if (v.bot != null && v.foe) v.foe.name = LEVELS[v.bot]; queue.push(v); void drain(); });
   socket.on("clock", (left: number | null) => set({ ends: left === null ? null : performance.now() + left }));
-  socket.on("closed", (message: string) => goHome(message));
+  socket.on("closed", (message: string) => goHome(fromServer(message)));
   // Al desbloquear el celular, reconectar sin esperar.
   document.addEventListener("visibilitychange", () => { if (!document.hidden && !socket.connected) socket.connect(); });
   socket.connect();

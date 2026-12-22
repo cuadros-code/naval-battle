@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { create } from "zustand";
-import { type Level, type SideView, type View, FLEET, LEVELS, NUKE_STREAK, TURN_MS, cellNames, intact, randomFleet } from "../shared/rules.ts";
+import { type Level, type SideView, type View, FLEET, NUKE_STREAK, TURN_MS, cellNames, intact, randomFleet } from "../shared/rules.ts";
 import { inviteQr, inviteUrl, shareInvite } from "../src/invite.ts";
+import { DEFAULT_NAME, LEVELS, SEA, SHIPS, tr } from "../src/i18n.ts";
+import { Languages } from "../src/Languages.tsx";
 import { isMuted, setMuted } from "../src/sound.ts";
 import { askRematch, createRoom, invitedTo, joinRoom, leave, moveShip, placeFleet, useGame } from "../src/store.ts";
 import { enterBridge, leaveBridge, setFilm, setNuke, targets, useBridge } from "./bridge.ts";
@@ -15,8 +17,8 @@ export function Hud() {
   const { view, resuming, online, notice, session, flying, impact, busy } = useGame();
   const { progress, error } = useLoad();
   const firing = useBridge((s) => s.firing);
-  if (error) return <main className="load"><h1>Mar Abierto</h1><p>{error}</p></main>;
-  if (progress < 1) return <main className="load"><h1>Mar Abierto</h1><progress value={progress} aria-label="Cargando" /></main>;
+  if (error) return <main className="load"><h1>{SEA}</h1><p>{error}</p></main>;
+  if (progress < 1) return <main className="load"><h1>{SEA}</h1><progress value={progress} aria-label={tr("Loading", "Cargando")} /></main>;
   const cine = !firing && (!!flying || (!!impact && busy));
   return (
     <main className={`hud${cine ? " cine" : ""}`}>
@@ -25,8 +27,8 @@ export function Hud() {
       {view?.phase === "placing" && <Placing view={view} />}
       {(view?.phase === "playing" || view?.phase === "over") && (cine ? <Caption view={view} /> : <Battle view={view} />)}
       <div className="notices" role="status">
-        {!online && (session || resuming) && <p className="note">Sin conexión. Reintentando…</p>}
-        {online && !cine && view?.foe && !view.foe.connected && <p className="note">{view.foe.name} perdió la conexión. Su puesto sigue guardado.</p>}
+        {!online && (session || resuming) && <p className="note">{tr("Connection lost. Retrying…", "Sin conexión. Reintentando…")}</p>}
+        {online && !cine && view?.foe && !view.foe.connected && <p className="note">{tr(`${view.foe.name} lost connection. Their seat is being held.`, `${view.foe.name} perdió la conexión. Su puesto sigue guardado.`)}</p>}
         {notice && <p className="note">{notice}</p>}
       </div>
     </main>
@@ -44,34 +46,35 @@ function Home() {
   const off = !online || sending;
   return (
     <>
-      <h1>Mar Abierto</h1>
+      <h1>{SEA}</h1>
       <form className="panel" onSubmit={(e) => { e.preventDefault(); if (invited || code.length === 4) void join(); else void go(() => createRoom(name)); }}>
-        <label>Nombre del comandante
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={14} placeholder="Capitán" autoComplete="nickname" enterKeyHint="go" />
+        <label>{tr("Commander's name", "Nombre del comandante")}
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={14} placeholder={DEFAULT_NAME} autoComplete="nickname" enterKeyHint="go" />
         </label>
         {invited ? (
           <>
-            <button className="main" disabled={off}>Entrar en combate {code}</button>
-            <button type="button" className="quiet" onClick={() => { setInvited(false); setCode(""); }}>Crear otra partida</button>
+            <button className="main" disabled={off}>{tr("Enter battle", "Entrar en combate")} {code}</button>
+            <button type="button" className="quiet" onClick={() => { setInvited(false); setCode(""); }}>{tr("Create a different match", "Crear otra partida")}</button>
           </>
         ) : (
           <>
-            <button type="button" className="main" disabled={off} onClick={() => go(() => createRoom(name))}>Crear partida</button>
+            <button type="button" className="main" disabled={off} onClick={() => go(() => createRoom(name))}>{tr("Create match", "Crear partida")}</button>
             <div className="join">
-              <label>Código del rival
+              <label>{tr("Rival's code", "Código del rival")}
                 <input className="code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4))} placeholder="ABCD" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} />
               </label>
-              <button type="button" disabled={off || code.length < 4} onClick={join}>Unirme</button>
+              <button type="button" disabled={off || code.length < 4} onClick={join}>{tr("Join", "Unirme")}</button>
             </div>
           </>
         )}
         {!invited && (
           <fieldset className="levels">
-            <legend>Jugar contra la máquina</legend>
+            <legend>{tr("Play against the computer", "Jugar contra la máquina")}</legend>
             {LEVELS.map((l, i) => <button key={l} type="button" disabled={off} onClick={() => go(() => createRoom(name, i as Level))}>{l}</button>)}
           </fieldset>
         )}
-        {!online && <p className="hint">Conectando con el servidor…</p>}
+        {!online && <p className="hint">{tr("Connecting to the server…", "Conectando con el servidor…")}</p>}
+        <Languages />
       </form>
     </>
   );
@@ -86,13 +89,13 @@ function Lobby() {
   return (
     <section className="panel lobby">
       <div>
-        <h2>Esperando al rival</h2>
-        <p className="hint">Que escanee el código o escriba:</p>
+        <h2>{tr("Waiting for your rival", "Esperando al rival")}</h2>
+        <p className="hint">{tr("Ask them to scan the code or type:", "Que escanee el código o escriba:")}</p>
         <p className="big">{session.code}</p>
       </div>
-      <div className="qr" role="img" aria-label={`Código QR para ${url}`} dangerouslySetInnerHTML={{ __html: qr }} />
-      <button className="main" onClick={() => shareInvite(url, "Mar Abierto")}>Compartir enlace</button>
-      <button className="quiet" onClick={leave}>Cancelar</button>
+      <div className="qr" role="img" aria-label={tr(`QR code for ${url}`, `Código QR para ${url}`)} dangerouslySetInnerHTML={{ __html: qr }} />
+      <button className="main" onClick={() => shareInvite(url, SEA)}>{tr("Share link", "Compartir enlace")}</button>
+      <button className="quiet" onClick={leave}>{tr("Cancel", "Cancelar")}</button>
     </section>
   );
 }
@@ -103,13 +106,13 @@ function Placing({ view }: { view: View }) {
   return (
     <>
       <header className="top">
-        <h2>{view.me.ready ? `Esperando a ${foe.name}` : "Despliega tu flota"}</h2>
-        <p>{view.me.ready ? "Tu flota está en posición." : `Arrastra un buque para moverlo o tócalo para girarlo. Desliza por el agua para girar la vista.${foe.ready ? ` ${foe.name} ya está en posición.` : ""}`}</p>
+        <h2>{view.me.ready ? tr(`Waiting for ${foe.name}`, `Esperando a ${foe.name}`) : tr("Deploy your fleet", "Despliega tu flota")}</h2>
+        <p>{view.me.ready ? tr("Your fleet is in position.", "Tu flota está en posición.") : tr("Drag a ship to move it or tap it to rotate it. Swipe the water to turn the view.", "Arrastra un buque para moverlo o tócalo para girarlo. Desliza por el agua para girar la vista.") + (foe.ready ? tr(` ${foe.name} is in position.`, ` ${foe.name} ya está en posición.`) : "")}</p>
       </header>
       {!view.me.ready && (
         <footer className="bar">
-          <button onClick={() => useGame.setState({ draft: randomFleet() })}>Al azar</button>
-          <button className="main" disabled={sending} onClick={async () => { setSending(true); await placeFleet(); setSending(false); }}>En posición</button>
+          <button onClick={() => useGame.setState({ draft: randomFleet() })}>{tr("Shuffle", "Al azar")}</button>
+          <button className="main" disabled={sending} onClick={async () => { setSending(true); await placeFleet(); setSending(false); }}>{tr("Ready", "En posición")}</button>
         </footer>
       )}
     </>
@@ -123,11 +126,11 @@ function Caption({ view }: { view: View }) {
   const own = e.by === view.seat;
   const { fast, film } = useBridge();
   const sunk = e.nuke?.sunk ?? (e.sunk !== null ? [e.sunk] : []), where = cellNames(e.nuke?.cells ?? [e]);
-  const result = sunk.length ? `${sunk.map((id) => FLEET[id].name).join(" y ")} hundido${sunk.length > 1 ? "s" : ""}` : e.nuke?.hits === 2 ? "Doble impacto" : e.hit ? "Impacto" : "Agua";
-  const action = e.nuke ? (own ? "Tu B-2 lanza la bomba nuclear" : `El B-2 de ${view.foe!.name} lanza la bomba nuclear`) : own ? "Fuego propio" : `${view.foe!.name} abre fuego`;
+  const result = sunk.length ? sunk.map((id) => SHIPS[id]).join(tr(" and ", " y ")) + tr(" sunk", sunk.length > 1 ? " hundidos" : " hundido") : e.nuke?.hits === 2 ? tr("Double hit", "Doble impacto") : e.hit ? tr("Hit", "Impacto") : tr("Miss", "Agua");
+  const action = e.nuke ? (own ? tr("Your B-2 drops the nuclear bomb", "Tu B-2 lanza la bomba nuclear") : tr(`${view.foe!.name}'s B-2 drops the nuclear bomb`, `El B-2 de ${view.foe!.name} lanza la bomba nuclear`)) : own ? tr("Your shot", "Fuego propio") : tr(`${view.foe!.name} opens fire`, `${view.foe!.name} abre fuego`);
   return (
     <>
-    {flying && film && !fast && <p className="skip">Toca para adelantar</p>}
+    {flying && film && !fast && <p className="skip">{tr("Tap to skip", "Toca para adelantar")}</p>}
     <div className="caption" aria-live="polite">
       <strong className={!flying && e.hit ? "hot" : ""}>{flying ? where : result}</strong>
       <span>{flying ? action : where}</span>
@@ -145,51 +148,51 @@ function Battle({ view }: { view: View }) {
     <>
       <header className="top">
         <div className="row">
-          <h2 aria-live="polite">{over ? (won ? "Victoria" : `Victoria de ${foe.name}`) : mine ? "Tu turno" : `Turno de ${foe.name}`}</h2>
+          <h2 aria-live="polite">{over ? (won ? tr("Victory", "Victoria") : tr(`${foe.name} wins`, `Victoria de ${foe.name}`)) : mine ? tr("Your turn", "Tu turno") : tr(`${foe.name}'s turn`, `Turno de ${foe.name}`)}</h2>
           {!over && <Seconds mine={mine} />}
-          {!fast && !over && <button className="film" aria-pressed={film} onClick={() => setFilm(!film)}><i aria-hidden="true" />Ver vuelo</button>}
-          <button className="icon" aria-pressed={mute} aria-label={mute ? "Activar sonido" : "Silenciar"} onClick={() => { setMuted(!mute); setMute(!mute); syncMute(); }}>
+          {!fast && !over && <button className="film" aria-pressed={film} onClick={() => setFilm(!film)}><i aria-hidden="true" />{tr("Flight cam", "Ver vuelo")}</button>}
+          <button className="icon" aria-pressed={mute} aria-label={mute ? tr("Unmute", "Activar sonido") : tr("Mute", "Silenciar")} onClick={() => { setMuted(!mute); setMute(!mute); syncMute(); }}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor" />{mute ? <path d="M16 9l5 6m0-6l-5 6" /> : <path d="M16 9q3 3 0 6m2.5-9q6 6 0 12" />}</svg>
           </button>
         </div>
         {!over && <Bar />}
-        {!inside && <Fleet side={look === "me" ? view.me : foe} label={look === "me" ? "Tu flota" : `Flota de ${foe.name}`} />}
+        {!inside && <Fleet side={look === "me" ? view.me : foe} label={look === "me" ? tr("Your fleet", "Tu flota") : tr(`${foe.name}'s fleet`, `Flota de ${foe.name}`)} />}
       </header>
       {inside ? (
         <footer className="bar post">
-          <button onClick={leaveBridge} disabled={busy}>Cambiar blanco</button>
-          <p>{busy ? "Disparando" : "Pulsa el botón rojo"}</p>
-          {aim && <button className="unseen" autoFocus onClick={() => press.fire()}>Disparar a {where}</button>}
+          <button onClick={leaveBridge} disabled={busy}>{tr("Change target", "Cambiar blanco")}</button>
+          <p>{busy ? tr("Firing", "Disparando") : tr("Press the red button", "Pulsa el botón rojo")}</p>
+          {aim && <button className="unseen" autoFocus onClick={() => press.fire()}>{tr("Fire at", "Disparar a")} {where}</button>}
         </footer>
       ) : moving ? (
         <footer className="bar">
-          <button disabled={busy} onClick={() => useGame.setState({ moving: false, moveTo: null })}>Cancelar</button>
-          <button className="main" disabled={busy || !moveTo} onClick={moveShip}>{moveTo ? `Mover ${SHORT[moveTo.id]}` : "Elige un buque"}</button>
-          <p className="tip">Arrastra o toca para girar. Gasta tu turno.</p>
+          <button disabled={busy} onClick={() => useGame.setState({ moving: false, moveTo: null })}>{tr("Cancel", "Cancelar")}</button>
+          <button className="main" disabled={busy || !moveTo} onClick={moveShip}>{moveTo ? tr(`Move ${SHORT[moveTo.id]}`, `Mover ${SHORT[moveTo.id]}`) : tr("Choose a ship", "Elige un buque")}</button>
+          <p className="tip">{tr("Drag, or tap to rotate. Uses your turn.", "Arrastra o toca para girar. Gasta tu turno.")}</p>
         </footer>
       ) : (
       <footer className="bar">
         {mine && !over && look === "me" && view.me.moved === false && view.me.ships.some((s) => intact(s, view.me.received)) && (
-          <button className="wide move" disabled={busy} onClick={() => useGame.setState({ moving: true, moveTo: null })}>Mover un buque</button>
+          <button className="wide move" disabled={busy} onClick={() => useGame.setState({ moving: true, moveTo: null })}>{tr("Move a ship", "Mover un buque")}</button>
         )}
         {view.me.nuke && !over && look === "foe" && (
           <div className="nuke">
             <button aria-pressed={nuke} disabled={busy} onClick={() => { if (!nuke) audio.arm(); setNuke(!nuke); }}>
               <svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="2.2" />{[0, 120, 240].map((a) => <path key={a} transform={`rotate(${a})`} d="M-1.900-3.300L-5.250-9.100A10.500 10.500 0 0 1 5.250-9.100L1.900-3.300A3.800 3.800 0 0 0-1.900-3.300Z" />)}</svg>
-              {nuke ? "Bomba nuclear armada" : "Usar bomba nuclear"}
+              {nuke ? tr("Nuclear bomb armed", "Bomba nuclear armada") : tr("Use nuclear bomb", "Usar bomba nuclear")}
             </button>
-            {nuke && <button disabled={busy} onClick={() => setNuke(true, !across)} aria-label={`Girar: ahora en ${across ? "horizontal" : "vertical"}`}>Girar</button>}
+            {nuke && <button disabled={busy} onClick={() => setNuke(true, !across)} aria-label={tr("Rotate: now ", "Girar: ahora en ") + (across ? "horizontal" : "vertical")}>{tr("Rotate", "Girar")}</button>}
           </div>
         )}
-        <button onClick={() => useGame.setState({ look: look === "me" ? "foe" : "me" })} disabled={busy}>{look === "me" ? (over ? "Ver final" : "Ver rival") : "Ver mi flota"}</button>
+        <button onClick={() => useGame.setState({ look: look === "me" ? "foe" : "me" })} disabled={busy}>{look === "me" ? (over ? tr("View ending", "Ver final") : tr("View rival", "Ver rival")) : tr("View my fleet", "Ver mi flota")}</button>
         {over ? (
-          <button className="main" onClick={askRematch} disabled={view.me.rematch}>{view.me.rematch ? `Esperando a ${foe.name}` : foe.rematch ? "Aceptar revancha" : "Revancha"}</button>
+          <button className="main" onClick={askRematch} disabled={view.me.rematch}>{view.me.rematch ? tr(`Waiting for ${foe.name}`, `Esperando a ${foe.name}`) : foe.rematch ? tr("Accept rematch", "Aceptar revancha") : tr("Rematch", "Revancha")}</button>
         ) : (
-          <button className="main" onClick={enterBridge} disabled={!mine || busy || !aim || look !== "foe"}>{!mine ? (look !== "foe" ? "Espera tu turno" : aim ? `Blanco listo: ${where}` : "Prepara tu blanco") : aim ? `Al ${nuke ? "B-2" : SHORT[vessel]}: ${where}` : nuke ? "Marca dos casillas" : "Marca un blanco"}</button>
+          <button className="main" onClick={enterBridge} disabled={!mine || busy || !aim || look !== "foe"}>{!mine ? (look !== "foe" ? tr("Wait for your turn", "Espera tu turno") : aim ? tr(`Target ready: ${where}`, `Blanco listo: ${where}`) : tr("Line up your target", "Prepara tu blanco")) : aim ? `${tr("To", "Al")} ${nuke ? "B-2" : SHORT[vessel]}: ${where}` : nuke ? tr("Mark two cells", "Marca dos casillas") : tr("Mark a target", "Marca un blanco")}</button>
         )}
-        {mine && !over && !busy && aim && look === "foe" && <p className="tip">O toca otra vez el blanco</p>}
-        {mine && !over && !busy && !aim && look === "foe" && view.me.streak === NUKE_STREAK - 1 && <p className="tip">Otro impacto seguido y tendrás la bomba nuclear</p>}
-        {(over || !foe.connected) && <button className="quiet wide" onClick={leave}>Salir de la partida</button>}
+        {mine && !over && !busy && aim && look === "foe" && <p className="tip">{tr("Or tap the target again", "O toca otra vez el blanco")}</p>}
+        {mine && !over && !busy && !aim && look === "foe" && view.me.streak === NUKE_STREAK - 1 && <p className="tip">{tr("One more hit in a row earns the nuclear bomb", "Otro impacto seguido y tendrás la bomba nuclear")}</p>}
+        {(over || !foe.connected) && <button className="quiet wide" onClick={leave}>{tr("Leave match", "Salir de la partida")}</button>}
       </footer>
       )}
     </>
@@ -210,14 +213,14 @@ function useLeft() {
 function Seconds({ mine }: { mine: boolean }) {
   const left = useLeft(), s = left === null ? null : Math.ceil(left / 1000);
   useEffect(() => { if (mine && s !== null && s > 0 && s <= 5) audio.tick(s === 1); }, [mine, s]);
-  return <span className={`seconds${s !== null && s <= 5 ? " late" : ""}`} role="timer" aria-label={s === null ? "" : `${s} segundos`}>{s}</span>;
+  return <span className={`seconds${s !== null && s <= 5 ? " late" : ""}`} role="timer" aria-label={s === null ? "" : tr(`${s} seconds`, `${s} segundos`)}>{s}</span>;
 }
 function Bar() {
   const left = useLeft();
   return <div className={`clock${left !== null && left <= 5000 ? " late" : ""}`}><i style={{ transform: `scaleX(${(left ?? TURN_MS) / TURN_MS})` }} /></div>;
 }
 
-const SHORT = ["portaaviones", "acorazado", "crucero", "submarino", "destructor"];
+const SHORT = tr(["carrier", "battleship", "cruiser", "submarine", "destroyer"], ["portaaviones", "acorazado", "crucero", "submarino", "destructor"]);
 const PROFILES = [
   "M0 7h27v-2h2v-3h1v-2h1v2h1v3h2v2h20l-3 6H4z",
   "M0 9h5v-1.500h5v1h4v-3h3v-3h1.500v2.500h3v-4h1v-1.500h1v6h3v2h3v-1h4v1.500h7l-3 4.500H2z",
@@ -227,7 +230,7 @@ const PROFILES = [
 ];
 function Fleet({ side, label }: { side: SideView; label: string }) {
   return (
-    <div className="fleet" role="img" aria-label={`${label}: ${FLEET.length - side.sunk.length} de ${FLEET.length} buques a flote`}>
+    <div className="fleet" role="img" aria-label={`${label}: ${FLEET.length - side.sunk.length} ${tr("of", "de")} ${FLEET.length} ${tr("ships afloat", "buques a flote")}`}>
       <span>{label}</span>
       {PROFILES.map((d, id) => { const w = [54, 40, 30, 30, 20][id]; return <svg key={id} className={side.sunk.includes(id) ? "sunk" : ""} viewBox={`0 0 ${w} 14`} style={{ width: w * 0.95 }}><path d={d} /></svg>; })}
     </div>

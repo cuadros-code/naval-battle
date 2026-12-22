@@ -30,7 +30,7 @@ if (dev) {
 attachRooms(new Server(http, { pingInterval: 5000, pingTimeout: 6000, maxHttpBufferSize: 10_000 }), lanUrl);
 
 http.listen(port, () => {
-  console.log(`\n  Batalla naval\n  Este equipo:  http://localhost:${port}`);
-  if (lanUrl) console.log(`  Celulares en la misma Wi-Fi:  ${lanUrl}`);
+  console.log(`\n  Naval battle\n  This computer:  http://localhost:${port}`);
+  if (lanUrl) console.log(`  Phones on the same Wi-Fi:  ${lanUrl}`);
   console.log();
 });

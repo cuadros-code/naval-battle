@@ -27,14 +27,14 @@ test("fallar cambia el turno y acertar lo conserva", () => {
   assert.equal(g.turn, 0);
   g.fire(0, { x: 9, y: 9 });
   assert.equal(g.turn, 1);
-  assert.throws(() => g.fire(0, { x: 5, y: 5 }), /turno/);
+  assert.throws(() => g.fire(0, { x: 5, y: 5 }), /rival's turn/);
 });
 test("no permite repetir casilla ni casillas inválidas", () => {
   const g = started();
   g.fire(0, { x: 0, y: 0 });
-  assert.throws(() => g.fire(0, { x: 0, y: 0 }), /Ya disparaste/);
+  assert.throws(() => g.fire(0, { x: 0, y: 0 }), /already fired/);
   for (const bad of [null, {}, { x: -1, y: 0 }, { x: 1.5, y: 0 }, { x: "1", y: 0 }])
-    assert.throws(() => g.fire(0, bad), /no válida/);
+    assert.throws(() => g.fire(0, bad), /isn't valid/);
 });
 test("nunca revela barcos enemigos a flote", () => {
   const g = started();
@@ -75,7 +75,7 @@ test("dos impactos seguidos dan una bomba nuclear y un fallo corta la racha", ()
   assert.equal(g.viewFor(0).me.streak, 0);
   g.turn = 0;
   g.fire(0, { x: 1, y: 0 });
-  assert.throws(() => g.fire(0, { x: 5, y: 5, nuke: true, h: true }), /No tienes/);
+  assert.throws(() => g.fire(0, { x: 5, y: 5, nuke: true, h: true }), /don't have/);
   g.fire(0, { x: 2, y: 0 });
   assert.deepEqual([g.viewFor(0).me.nuke, g.viewFor(1).foe!.nuke, g.viewFor(1).me.nuke], [true, true, false]);
   g.fire(0, { x: 9, y: 8 }); // fallar no la pierde
@@ -84,8 +84,8 @@ test("dos impactos seguidos dan una bomba nuclear y un fallo corta la racha", ()
 test("la bomba golpea dos casillas, se gasta y conserva el turno si acierta alguna", () => {
   const g = armed();
   g.fire(0, { x: 0, y: 0 }); g.fire(0, { x: 1, y: 0 });
-  assert.throws(() => g.fire(0, { x: 9, y: 0, nuke: true, h: true }), /no cabe/);
-  assert.throws(() => g.fire(0, { x: 0, y: 0, nuke: true, h: true }), /Ya disparaste/);
+  assert.throws(() => g.fire(0, { x: 9, y: 0, nuke: true, h: true }), /doesn't fit/);
+  assert.throws(() => g.fire(0, { x: 0, y: 0, nuke: true, h: true }), /already fired/);
   assert.equal(g.viewFor(0).me.nuke, true);
   g.fire(0, { x: 4, y: 0, nuke: true, h: true }); // (4,0) acierta y (5,0) es agua
   assert.deepEqual(g.players[1].received.slice(2), [{ x: 4, y: 0, hit: true }, { x: 5, y: 0, hit: false }]);
@@ -122,20 +122,20 @@ test("sin reloj no hay bombas y la revancha las quita", () => {
 test("mover un buque: una vez, intacto, sin pisar disparos y gastando el turno", () => {
   const g = armed(), at = (x: number, y: number, id = 4, h = true) => ({ id, x, y, h });
   g.players[0].received.push({ x: 9, y: 9, hit: false }, { x: 0, y: 3, hit: true });
-  assert.throws(() => g.move(1, at(5, 5)), /turno/);
-  assert.throws(() => g.move(0, at(5, 5, 3)), /no puede/); // tocado
-  assert.throws(() => g.move(0, at(8, 9)), /no puede/); // sobre un disparo
-  assert.throws(() => g.move(0, at(0, 2)), /no puede/); // sobre otro buque
-  assert.throws(() => g.move(0, at(0, 4)), /no puede/); // sin moverse
-  for (const bad of [null, {}, at(9, 0), { id: 7, x: 5, y: 5, h: true }, { id: 4, x: 5, y: 5 }]) assert.throws(() => g.move(0, bad), /no puede/);
+  assert.throws(() => g.move(1, at(5, 5)), /rival's turn/);
+  assert.throws(() => g.move(0, at(5, 5, 3)), /can't go/); // tocado
+  assert.throws(() => g.move(0, at(8, 9)), /can't go/); // sobre un disparo
+  assert.throws(() => g.move(0, at(0, 2)), /can't go/); // sobre otro buque
+  assert.throws(() => g.move(0, at(0, 4)), /can't go/); // sin moverse
+  for (const bad of [null, {}, at(9, 0), { id: 7, x: 5, y: 5, h: true }, { id: 4, x: 5, y: 5 }]) assert.throws(() => g.move(0, bad), /can't go/);
   g.move(0, at(7, 7, 4, false));
   assert.deepEqual([g.turn, g.players[0].ships[4]], [1, at(7, 7, 4, false)]);
   const seen = g.viewFor(1).foe!;
   assert.deepEqual([seen.moved, seen.ships], [true, []]); // el rival sabe que hubo cambio, no cuál
   g.turn = 0;
-  assert.throws(() => g.move(0, at(5, 5)), /Ya moviste/);
+  assert.throws(() => g.move(0, at(5, 5)), /already moved/);
   const paper = started();
-  assert.throws(() => paper.move(0, at(7, 7)), /Ya moviste/);
+  assert.throws(() => paper.move(0, at(7, 7)), /already moved/);
 });
 test("la revancha devuelve el cambio de posición", () => {
   const g = armed();

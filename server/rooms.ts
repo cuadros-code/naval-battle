@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import type { Server, Socket } from "socket.io";
-import { type Level, type Reply, type Seat, type Session, LEVELS, TURN_MS, randomFleet } from "../shared/rules.ts";
+import { type Level, type Reply, type Seat, type Session, TURN_MS, randomFleet } from "../shared/rules.ts";
 import { decide } from "./bot.ts";
 import { Game } from "./game.ts";
 
@@ -52,10 +52,10 @@ export function attachRooms(io: Server, lanUrl: string | null, { turn = TURN_MS,
     if ("move" in order) room.game.move(1, order.move); else room.game.fire(1, order.fire);
     broadcast(room); newTurn(room);
   };
-  const cleanName = (n: unknown) => (typeof n === "string" ? n.trim().slice(0, 14) : "") || "Capitán";
+  const cleanName = (n: unknown) => (typeof n === "string" ? n.trim().slice(0, 14) : "") || "Captain";
   const find = (code: unknown) => {
     const room = typeof code === "string" ? rooms.get(code.toUpperCase()) : undefined;
-    if (!room) throw new Error("No existe una sala con ese código.");
+    if (!room) throw new Error("There's no room with that code.");
     return room;
   };
 
@@ -81,7 +81,7 @@ export function attachRooms(io: Server, lanUrl: string | null, { turn = TURN_MS,
       if (at && (at.room !== room || at.seat !== seat)) release();
       const old = room.sockets[seat];
       room.sockets[seat] = socket;
-      if (old && old !== socket) old.emit("closed", "Abriste esta partida en otra pestaña.");
+      if (old && old !== socket) old.emit("closed", "You opened this match in another tab.");
       room.game.players[seat].connected = true;
       at = { room, seat };
       broadcast(room);
@@ -91,11 +91,11 @@ export function attachRooms(io: Server, lanUrl: string | null, { turn = TURN_MS,
     const enter = (room: Room, name: unknown, bot: Level | null = null) => {
       const seat = room.game.join(cleanName(name));
       room.tokens[seat] = randomUUID();
-      if (bot !== null) { room.game.bot = bot; room.tokens[room.game.join(LEVELS[bot])] = randomUUID(); room.game.place(1, randomFleet()); }
+      if (bot !== null) { room.game.bot = bot; room.tokens[room.game.join(`Computer ${bot + 1}`)] = randomUUID(); room.game.place(1, randomFleet()); }
       return sit(room, seat);
     };
     const here = () => {
-      if (!at || at.room.sockets[at.seat] !== socket) throw new Error("No estás en una sala.");
+      if (!at || at.room.sockets[at.seat] !== socket) throw new Error("You're not in a room.");
       return at;
     };
     /** Registra un mensaje con respuesta; los errores de reglas vuelven como texto. */
@@ -108,7 +108,7 @@ export function attachRooms(io: Server, lanUrl: string | null, { turn = TURN_MS,
       });
 
     on("create", (p) => {
-      if (rooms.size >= MAX_ROOMS) throw new Error("El servidor está lleno. Prueba en unos minutos.");
+      if (rooms.size >= MAX_ROOMS) throw new Error("The server is full. Try again in a few minutes.");
       const room: Room = { game: new Game(newCode(), p.timed === true), tokens: [], sockets: [null, null], touched: Date.now(), timed: p.timed === true, clock: null };
       rooms.set(room.game.code, room);
       return enter(room, p.name, room.timed && [0, 1, 2].includes(p.bot) ? p.bot : null);
@@ -117,8 +117,8 @@ export function attachRooms(io: Server, lanUrl: string | null, { turn = TURN_MS,
     on("resume", (p) => {
       const room = find(p.code);
       const seat = room.tokens.indexOf(p.token);
-      if (seat < 0) throw new Error("Esa partida ya no está disponible.");
-      if (!p.takeover && room.sockets[seat]) throw new Error("Esa partida está abierta en otra pestaña.");
+      if (seat < 0) throw new Error("That match is no longer available.");
+      if (!p.takeover && room.sockets[seat]) throw new Error("That match is open in another tab.");
       return sit(room, seat as Seat);
     });
     on("place", (p) => { const { room, seat } = here(); room.game.place(seat, p.ships); broadcast(room); newTurn(room); });
@@ -132,7 +132,7 @@ export function attachRooms(io: Server, lanUrl: string | null, { turn = TURN_MS,
       at = null;
       clearTimeout(room.clock?.timer);
       rooms.delete(room.game.code);
-      room.sockets[1 - seat]?.emit("closed", `${room.game.players[seat].name} salió de la partida.`);
+      room.sockets[1 - seat]?.emit("closed", `${room.game.players[seat].name} left the match.`);
       room.sockets = [null, null];
     });
     socket.on("disconnect", release);

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { tr } from "../../src/i18n.ts";
 import { Builder, type P3, type RGB } from "./shipkit.ts";
 import { rng } from "./textures.ts";
 
@@ -197,7 +198,7 @@ export function createRooms(noise: THREE.Texture, env: THREE.Texture) {
     g.fillStyle = INK; g.font = "600 46px 'Barlow Condensed'"; g.fillText(p.vessel, X, 72); g.fillText(p.weapon, X, 122);
     g.fillStyle = "#eafff5"; g.font = `700 ${p.pair ? 128 : 216}px 'Barlow Condensed'`; if (p.pair) g.fillStyle = "#ffd36b"; g.fillText(p.target, X - 6, p.pair ? 288 : 322, 454);
     const fired = p.state === "fired"; g.fillStyle = fired ? "#ff6a3c" : late ? "#ff4a24" : INK; g.fillRect(X, 368, 448, 136);
-    g.fillStyle = "#03110e"; g.font = "700 104px 'Barlow Condensed'"; g.textAlign = "center"; g.fillText(fired ? "Fuego" : p.left === null ? "Listo" : `${p.left} s`, X + 224, 473);
+    g.fillStyle = "#03110e"; g.font = "700 104px 'Barlow Condensed'"; g.textAlign = "center"; g.fillText(fired ? tr("Fire", "Fuego") : p.left === null ? tr("Ready", "Listo") : `${p.left} s`, X + 224, 473);
     main.t.needsUpdate = true;
   };
   let key = "", open = 0, press = 0;

@@ -71,3 +71,8 @@ button.icon { flex: none; min-height: 44px; width: 44px; padding: 9px; backgroun
 .note { padding: 10px 14px; border-radius: 6px; background: var(--ink); color: #fff; font-weight: 700; font-size: .95rem; text-align: center; overflow-wrap: anywhere; }
 
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+
+/* Idioma */
+.langs { display: flex; justify-content: center; gap: 4px; }
+.langs button { min-height: 44px; padding: 0 14px; background: none; border-color: transparent; font-weight: 500; }
+.langs button[aria-pressed="true"] { font-weight: 700; text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px; }

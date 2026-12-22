@@ -1,6 +1,7 @@
 import { Canvas, type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { tr } from "./i18n.ts";
 import { type Cell, type Ship, type Shot, FLEET, SIZE, fits, isCell, sameCell } from "../shared/rules.ts";
 import { aimTexture, ballGeometry, boatGeometry, marks, sheetGeometry, sheetTexture } from "./paper.ts";
 import { clamp, shipAt, turn } from "./placement.ts";
@@ -91,7 +92,7 @@ function Board({ side }: { side: Side }) {
   const draft = useGame((s) => s.draft);
   const data = view?.[side] ?? null;
   const editing = side === "me" && view?.phase === "placing" && !view.me.ready;
-  const title = side === "me" ? "Mi flota" : data ? `Aguas de ${data.name}` : "Aguas enemigas";
+  const title = side === "me" ? tr("My fleet", "Mi flota") : data ? tr(`${data.name}'s waters`, `Aguas de ${data.name}`) : tr("Enemy waters", "Aguas enemigas");
   const map = useMemo(() => sheetTexture(side, title), [side, title]);
   useEffect(() => () => map.dispose(), [map]);
   const ships = side === "me" && !data?.ships.length ? draft : data?.ships ?? [];
@@ -166,7 +167,7 @@ function Dock({ ships }: { ships: Ship[] }) {
     else {
       const turned = turn(held.ship, ships);
       if (turned) commit(turned);
-      else useGame.setState({ notice: "No cabe girado ahí. Muévelo primero." });
+      else useGame.setState({ notice: tr("It doesn't fit rotated there. Move it first.", "No cabe girado ahí. Muévelo primero.") });
     }
     setHeld(null);
   };

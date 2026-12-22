@@ -22,15 +22,15 @@ export class Game {
   constructor(code: string, extras = false) { this.code = code; this.extras = extras; }
 
   join(name: string): Seat {
-    if (this.players.length === 2) throw new Error("Esa sala ya tiene dos jugadores.");
+    if (this.players.length === 2) throw new Error("That room already has two players.");
     this.players.push({ name, connected: true, ships: [], received: [], rematch: false, streak: 0, nuke: false, moved: false });
     if (this.players.length === 2) this.phase = "placing";
     return (this.players.length - 1) as Seat;
   }
 
   place(seat: Seat, ships: unknown) {
-    if (this.phase !== "placing") throw new Error("Ahora no se pueden colocar barcos.");
-    if (!validFleet(ships)) throw new Error("La flota no es válida.");
+    if (this.phase !== "placing") throw new Error("Ships can't be placed right now.");
+    if (!validFleet(ships)) throw new Error("That fleet isn't valid.");
     this.players[seat].ships = ships.map(({ id, x, y, h }) => ({ id, x, y, h }));
     if (this.players.every((p) => p.ships.length)) {
       // Empieza quien perdió la anterior; en la primera, al azar.
@@ -41,17 +41,17 @@ export class Game {
   }
 
   fire(seat: Seat, cell: unknown) {
-    if (this.phase !== "playing") throw new Error("La partida no está en juego.");
-    if (this.turn !== seat) throw new Error("Es el turno de tu rival.");
-    if (!isCell(cell)) throw new Error("Casilla no válida.");
+    if (this.phase !== "playing") throw new Error("The match isn't in progress.");
+    if (this.turn !== seat) throw new Error("It's your rival's turn.");
+    if (!isCell(cell)) throw new Error("That cell isn't valid.");
     const me = this.players[seat], target = this.players[this.other(seat)];
     const { nuke, h } = cell as { nuke?: unknown; h?: unknown };
     const used = (c: Cell) => target.received.some((s) => sameCell(s, c));
-    if (nuke && !me.nuke) throw new Error("No tienes una bomba nuclear.");
+    if (nuke && !me.nuke) throw new Error("You don't have a nuclear bomb.");
     const cells = nuke ? nukeCells(cell, h === true) : [{ x: cell.x, y: cell.y }];
-    if (!cells.every(isCell)) throw new Error("La bomba no cabe ahí.");
+    if (!cells.every(isCell)) throw new Error("The bomb doesn't fit there.");
     const fresh = cells.filter((c) => !used(c)); // la bomba puede cubrir una casilla ya disparada
-    if (!fresh.length) throw new Error("Ya disparaste ahí.");
+    if (!fresh.length) throw new Error("You already fired there.");
 
     const before = sunkIds(target);
     const shots = fresh.map((c): Shot => ({ ...c, hit: target.ships.some((s) => shipCells(s).some((q) => sameCell(q, c))) }));
@@ -74,11 +74,11 @@ export class Game {
 
   /** Cambia de sitio un buque intacto, una vez por partida. Gasta el turno. */
   move(seat: Seat, ship: unknown) {
-    if (this.phase !== "playing") throw new Error("La partida no está en juego.");
-    if (this.turn !== seat) throw new Error("Es el turno de tu rival.");
+    if (this.phase !== "playing") throw new Error("The match isn't in progress.");
+    if (this.turn !== seat) throw new Error("It's your rival's turn.");
     const me = this.players[seat], to = ship as Ship;
-    if (!this.extras || me.moved) throw new Error("Ya moviste un buque en esta partida.");
-    if (!isCell(to) || typeof to.h !== "boolean" || !canMove(to, me.ships, me.received)) throw new Error("El buque no puede ir ahí.");
+    if (!this.extras || me.moved) throw new Error("You already moved a ship this match.");
+    if (!isCell(to) || typeof to.h !== "boolean" || !canMove(to, me.ships, me.received)) throw new Error("The ship can't go there.");
     me.ships = me.ships.map((s) => (s.id === to.id ? { id: s.id, x: to.x, y: to.y, h: to.h } : s));
     me.moved = true;
     this.turn = this.other(seat);
@@ -88,7 +88,7 @@ export class Game {
   pass() { if (this.phase === "playing") this.turn = this.other(this.turn); }
 
   rematch(seat: Seat) {
-    if (this.phase !== "over") throw new Error("La partida no ha terminado.");
+    if (this.phase !== "over") throw new Error("The match isn't over yet.");
     this.players[seat].rematch = true;
     if (this.players.every((p) => p.rematch)) {
       for (const p of this.players) Object.assign(p, { ships: [], received: [], rematch: false, streak: 0, nuke: false, moved: false });

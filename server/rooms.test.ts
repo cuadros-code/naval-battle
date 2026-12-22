@@ -76,7 +76,7 @@ test("salir avisa al rival", async () => {
   const { a, b } = await pair();
   await a.send("leave");
   await new Promise((r) => setTimeout(r, 50));
-  assert.match(b.closed, /Ana salió/);
+  assert.match(b.closed, /Ana left the match/);
 });
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -141,7 +141,7 @@ test("partida contra la máquina: espera, juega, sobrevive a la desconexión y a
   const a = client();
   const session = await a.send("create", { name: "Ana", timed: true, bot: 2 });
   await a.until((v) => v.phase === "placing");
-  assert.deepEqual([a.view!.bot, a.view!.foe!.name, a.view!.foe!.ready, a.view!.foe!.ships], [2, "Almirante", true, []]);
+  assert.deepEqual([a.view!.bot, a.view!.foe!.name, a.view!.foe!.ready, a.view!.foe!.ships], [2, "Computer 3", true, []]);
   assert.equal((await client().send("join", { code: session.code, name: "Otro" })).ok, false);
   await a.send("place", { ships: fleet });
   const shots = () => a.view!.me.received.length, cells = Array.from({ length: 100 }, (_, i) => ({ x: i % 10, y: Math.floor(i / 10) }));

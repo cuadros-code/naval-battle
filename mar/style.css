@@ -128,3 +128,8 @@ button.film { flex: none; display: flex; align-items: center; gap: 7px; min-heig
 .levels legend { padding: 0 0 6px; font-size: .92rem; font-weight: 600; }
 .levels button { padding: 0 6px; }
 .bar .move { min-height: 48px; text-shadow: none; }
+
+/* Idioma */
+.langs { display: flex; justify-content: center; gap: 4px; }
+.langs button { min-height: 44px; padding: 0 14px; background: none; border-color: transparent; font-weight: 500; }
+.langs button[aria-pressed="true"] { font-weight: 700; text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px; }

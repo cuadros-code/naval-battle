@@ -4,6 +4,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { type Cell, type Ship, FLEET, SIZE, canMove, cellNames, fits, intact, isCell, sameCell, shipCells } from "../../shared/rules.ts";
+import { SHIPS, tr } from "../../src/i18n.ts";
 import { clamp, shipAt, turn } from "../../src/placement.ts";
 import { type Effect, type Side, fire, notify, skip, stage, useGame } from "../../src/store.ts";
 import { aiming, enterBridge, isUsed, nearestTarget, targets, canHit, leaveBridge, useBridge } from "../bridge.ts";
@@ -43,7 +44,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 /** Formación de la portada. */
 const FORMATION = [[-150, -560, 0.12], [0, 0, 0.05], [-210, -210, 0.08], [150, 135, 0.02], [250, -250, 0.1]];
 
-const WEAPON = ["Misil de cubierta", "Cañones de 406 mm", "Misil vertical", "Misil submarino", "Misil vertical"];
+const WEAPON = tr(["Deck missile", "406 mm guns", "Vertical missile", "Submarine missile", "Vertical missile"], ["Misil de cubierta", "Cañones de 406 mm", "Misil vertical", "Misil submarino", "Misil vertical"]);
 
 /** Casillas que golpea un disparo y su centro, que en la bomba cae entre dos. */
 const cellsOf = (e: Effect): Cell[] => e.nuke?.cells ?? [e];
@@ -776,7 +777,7 @@ export class World {
     if (!p) { this.rooms.update(null, null, dt, this.time, 0); return; }
     if (!this.shot) for (const t of p.unit.model.turrets.slice(0, 2)) t.rotation.y = damp(t.rotation.y, -0.62, 1.6, dt); // las torres buscan el blanco
     this.rooms.update(ROOM_KIND[p.unit.id], {
-      target: cellNames(p.cells), pair: p.cells.length > 1 ? p.cells : undefined, vessel: p.cells.length > 1 ? "Bombardero B-2" : FLEET[p.unit.id].name, weapon: p.cells.length > 1 ? "Bomba nuclear" : WEAPON[p.unit.id], left: ends === null ? null : Math.min(20, Math.max(0, Math.ceil((ends - performance.now()) / 1000))),
+      target: cellNames(p.cells), pair: p.cells.length > 1 ? p.cells : undefined, vessel: p.cells.length > 1 ? tr("B-2 bomber", "Bombardero B-2") : SHIPS[p.unit.id], weapon: p.cells.length > 1 ? tr("Nuclear bomb", "Bomba nuclear") : WEAPON[p.unit.id], left: ends === null ? null : Math.min(20, Math.max(0, Math.ceil((ends - performance.now()) / 1000))),
       shots: view?.foe?.received ?? [], aim: p.target, state: p.pressed ? "fired" : "ready",
     }, dt, this.time, this.flash * 0.9);
     this.rooms.view.multiplyMatrices(this.camera.matrixWorldInverse, this.rooms.rooms[ROOM_KIND[p.unit.id]].matrixWorld);
@@ -832,8 +833,8 @@ export class World {
       if (this.tap.again) return;
       if (get().nuke) { // la pareja empieza en la casilla tocada; en el borde se corre hacia dentro
         const { across } = get(), q = { x: Math.min(c.x, across ? SIZE - 2 : SIZE - 1), y: Math.min(c.y, across ? SIZE - 1 : SIZE - 2) };
-        if (canHit(q)) mark(q); else notify("Ya disparaste en esas dos casillas.");
-      } else if (isUsed(c)) notify("Ya disparaste ahí. Elige otra casilla."); else mark(c);
+        if (canHit(q)) mark(q); else notify(tr("You already fired at both cells.", "Ya disparaste en esas dos casillas."));
+      } else if (isUsed(c)) notify(tr("You already fired there. Choose another cell.", "Ya disparaste ahí. Elige otra casilla.")); else mark(c);
     };
     /** Al arrastrar con el dedo la mira va por encima, para que no la tape. */
     const drag = (e: PointerEvent) => {
@@ -858,7 +859,7 @@ export class World {
       const { view, draft, moving, busy } = get(), sail = moving && !busy;
       if (sail || (view?.phase === "placing" && !view.me.ready)) {
         const c = this.cellAt(e, "me"), ship = shipAt(sail ? this.fleet() : draft, c);
-        if (sail && ship && !intact(ship, view!.me.received)) return notify("Ese buque tiene daños y no puede moverse.");
+        if (sail && ship && !intact(ship, view!.me.received)) return notify(tr("That ship is damaged and can't move.", "Ese buque tiene daños y no puede moverse."));
         if (sail && ship && get().moveTo?.id !== ship.id) useGame.setState({ moveTo: null }); // solo se mueve uno
         el.setPointerCapture(e.pointerId);
         if (ship) { this.held = { ship, dx: c.x - ship.x, dy: c.y - ship.y, moved: false }; audio.lock(); }
@@ -886,12 +887,12 @@ export class World {
         const { ships, received } = view!.me, ok = (s: Ship) => canMove(s, ships, received), to = h.moved ? h.ship : turn(h.ship, ships, ok), home = ships.find((s) => s.id === h.ship.id)!;
         if (to && ok(to)) useGame.setState({ moveTo: to, notice: null });
         else if (to && sameCell(to, home) && to.h === home.h) useGame.setState({ moveTo: null });
-        else notify(h.moved ? "No puede quedar ahí: está ocupado o ya le dispararon." : "No cabe girado ahí. Muévelo primero.");
+        else notify(h.moved ? tr("It can't go there: the spot is taken or was already fired at.", "No puede quedar ahí: está ocupado o ya le dispararon.") : tr("It doesn't fit rotated there. Move it first.", "No cabe girado ahí. Muévelo primero."));
         return;
       }
       const put = (s: Ship) => useGame.setState({ draft: draft.map((o) => (o.id === s.id ? s : o)) });
       if (h.moved) { if (fits(h.ship, draft)) put(h.ship); }
-      else { const t = turn(h.ship, draft); if (t) put(t); else notify("No cabe girado ahí. Muévelo primero."); }
+      else { const t = turn(h.ship, draft); if (t) put(t); else notify(tr("It doesn't fit rotated there. Move it first.", "No cabe girado ahí. Muévelo primero.")); }
     };
     el.addEventListener("pointerup", (e) => { this.fingers.delete(e.pointerId); drop(true);
       const t = this.tap, { view, busy, aim } = get(); this.tap = null;
