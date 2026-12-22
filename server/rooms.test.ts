@@ -10,7 +10,7 @@ import { attachRooms } from "./rooms.ts";
 const http = createServer();
 const server = new Server(http);
 const open: Socket[] = [];
-before(async () => { attachRooms(server, null, { turn: 250, watch: 400, grace: 40 }); await new Promise<void>((r) => http.listen(0, "127.0.0.1", r)); });
+before(async () => { attachRooms(server, null, { turn: 250, watch: 400, grace: 40, think: [5, 15] }); await new Promise<void>((r) => http.listen(0, "127.0.0.1", r)); });
 after(() => { open.forEach((s) => s.close()); server.close(); });
 
 function client() {
@@ -135,4 +135,43 @@ test("las partidas de papel no tienen reloj", async () => {
   await wait(750);
   assert.equal(on.clock, null);
   assert.equal(on.view!.turn, on.view!.seat);
+});
+
+test("partida contra la máquina: espera, juega, sobrevive a la desconexión y acepta la revancha", async () => {
+  const a = client();
+  const session = await a.send("create", { name: "Ana", timed: true, bot: 2 });
+  await a.until((v) => v.phase === "placing");
+  assert.deepEqual([a.view!.bot, a.view!.foe!.name, a.view!.foe!.ready, a.view!.foe!.ships], [2, "Almirante", true, []]);
+  assert.equal((await client().send("join", { code: session.code, name: "Otro" })).ok, false);
+  await a.send("place", { ships: fleet });
+  const shots = () => a.view!.me.received.length, cells = Array.from({ length: 100 }, (_, i) => ({ x: i % 10, y: Math.floor(i / 10) }));
+  const step = async () => {
+    if (a.view!.turn === 0) { const c = cells.find((q) => !a.view!.foe!.received.some((r) => r.x === q.x && r.y === q.y))!; await a.send("fire", c); }
+    else { a.s.emit("ready"); await new Promise((r) => setTimeout(r, 6)); }
+  };
+  while (shots() < 2) await step();
+  // sin nadie mirando, la máquina no juega
+  a.s.close();
+  await new Promise((r) => setTimeout(r, 60));
+  const b = client();
+  assert.ok((await b.send("resume", { code: session.code, token: session.token })).ok);
+  await b.until((v) => v.phase === "playing");
+  Object.assign(a, { s: b.s, send: b.send, until: b.until }); Object.defineProperty(a, "view", { get: () => b.view });
+  const end = Date.now() + 15000;
+  while (a.view!.phase === "playing" && Date.now() < end) await step();
+  assert.equal(a.view!.phase, "over");
+  assert.ok((await a.send("rematch")).ok);
+  await a.until((v) => v.phase === "placing");
+  assert.deepEqual([a.view!.round, a.view!.foe!.ready], [1, true]);
+});
+test("la máquina no dispara hasta que la persona termina de ver", async () => {
+  const a = client();
+  await a.send("create", { name: "Ana", timed: true, bot: 0 });
+  await a.send("place", { ships: fleet });
+  while (a.view!.turn === 0) { const n = a.view!.foe!.received.length; await a.send("fire", { x: n % 10, y: Math.floor(n / 10) }); await new Promise((r) => setTimeout(r, 5)); }
+  const before = a.view!.me.received.length;
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(a.view!.me.received.length, before);
+  a.s.emit("ready");
+  await a.until((v) => v.me.received.length > before);
 });

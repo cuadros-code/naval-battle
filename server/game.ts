@@ -1,9 +1,9 @@
 import {
-  type Cell, type LastShot, type Phase, type Seat, type Ship, type Shot, type SideView, type View,
-  FLEET, isCell, sameCell, shipCells, validFleet,
+  type Cell, type LastShot, type Level, type Phase, type Seat, type Ship, type Shot, type SideView, type View,
+  FLEET, NUKE_STREAK, canMove, isCell, nukeCells, sameCell, shipCells, validFleet,
 } from "../shared/rules.ts";
 
-interface Player { name: string; connected: boolean; ships: Ship[]; received: Shot[]; rematch: boolean }
+interface Player { name: string; connected: boolean; ships: Ship[]; received: Shot[]; rematch: boolean; streak: number; nuke: boolean; moved: boolean }
 
 /** Una partida. Lanza Error con mensaje para el jugador si la jugada no es legal. */
 export class Game {
@@ -12,14 +12,18 @@ export class Game {
   turn: Seat = 0;
   winner: Seat | null = null;
   lastShot: LastShot | null = null;
+  round = 0;
   private shotCount = 0;
   code: string;
+  private extras: boolean;
+  bot: Level | null = null;
 
-  constructor(code: string) { this.code = code; }
+  /** `extras`: reglas de Mar Abierto, con bombas nucleares y un cambio de posición. */
+  constructor(code: string, extras = false) { this.code = code; this.extras = extras; }
 
   join(name: string): Seat {
     if (this.players.length === 2) throw new Error("Esa sala ya tiene dos jugadores.");
-    this.players.push({ name, connected: true, ships: [], received: [], rematch: false });
+    this.players.push({ name, connected: true, ships: [], received: [], rematch: false, streak: 0, nuke: false, moved: false });
     if (this.players.length === 2) this.phase = "placing";
     return (this.players.length - 1) as Seat;
   }
@@ -40,19 +44,44 @@ export class Game {
     if (this.phase !== "playing") throw new Error("La partida no está en juego.");
     if (this.turn !== seat) throw new Error("Es el turno de tu rival.");
     if (!isCell(cell)) throw new Error("Casilla no válida.");
-    const target = this.players[this.other(seat)];
-    if (target.received.some((s) => sameCell(s, cell))) throw new Error("Ya disparaste ahí.");
+    const me = this.players[seat], target = this.players[this.other(seat)];
+    const { nuke, h } = cell as { nuke?: unknown; h?: unknown };
+    const used = (c: Cell) => target.received.some((s) => sameCell(s, c));
+    if (nuke && !me.nuke) throw new Error("No tienes una bomba nuclear.");
+    const cells = nuke ? nukeCells(cell, h === true) : [{ x: cell.x, y: cell.y }];
+    if (!cells.every(isCell)) throw new Error("La bomba no cabe ahí.");
+    const fresh = cells.filter((c) => !used(c)); // la bomba puede cubrir una casilla ya disparada
+    if (!fresh.length) throw new Error("Ya disparaste ahí.");
 
-    const ship = target.ships.find((s) => shipCells(s).some((c) => sameCell(c, cell)));
-    const shot: Shot = { x: cell.x, y: cell.y, hit: !!ship };
-    target.received.push(shot);
-    const sunk = ship && isSunk(ship, target.received) ? ship.id : null;
-    this.lastShot = { ...shot, id: ++this.shotCount, by: seat, sunk };
+    const before = sunkIds(target);
+    const shots = fresh.map((c): Shot => ({ ...c, hit: target.ships.some((s) => shipCells(s).some((q) => sameCell(q, c))) }));
+    target.received.push(...shots);
+    const sunk = sunkIds(target).filter((id) => !before.includes(id)), hits = shots.filter((s) => s.hit).length;
+    this.lastShot = { ...(shots.find((s) => s.hit) ?? shots[0]), id: ++this.shotCount, by: seat, sunk: sunk[0] ?? null, ...(nuke ? { nuke: { cells, hits, sunk } } : {}) };
+
+    // La bomba no cuenta para la siguiente, y solo se guarda una.
+    if (nuke) { me.nuke = false; me.streak = 0; }
+    else if (this.extras && !me.nuke) {
+      me.streak = hits ? me.streak + 1 : 0;
+      if (me.streak >= NUKE_STREAK) { me.nuke = true; me.streak = 0; }
+    }
 
     if (sunkIds(target).length === FLEET.length) {
       this.phase = "over";
       this.winner = seat;
-    } else if (!shot.hit) this.turn = this.other(seat); // acertar da otro disparo
+    } else if (!hits) this.turn = this.other(seat); // acertar da otro disparo
+  }
+
+  /** Cambia de sitio un buque intacto, una vez por partida. Gasta el turno. */
+  move(seat: Seat, ship: unknown) {
+    if (this.phase !== "playing") throw new Error("La partida no está en juego.");
+    if (this.turn !== seat) throw new Error("Es el turno de tu rival.");
+    const me = this.players[seat], to = ship as Ship;
+    if (!this.extras || me.moved) throw new Error("Ya moviste un buque en esta partida.");
+    if (!isCell(to) || typeof to.h !== "boolean" || !canMove(to, me.ships, me.received)) throw new Error("El buque no puede ir ahí.");
+    me.ships = me.ships.map((s) => (s.id === to.id ? { id: s.id, x: to.x, y: to.y, h: to.h } : s));
+    me.moved = true;
+    this.turn = this.other(seat);
   }
 
   /** Se agotó el tiempo: el turno pasa sin disparar. */
@@ -62,8 +91,9 @@ export class Game {
     if (this.phase !== "over") throw new Error("La partida no ha terminado.");
     this.players[seat].rematch = true;
     if (this.players.every((p) => p.rematch)) {
-      for (const p of this.players) Object.assign(p, { ships: [], received: [], rematch: false });
+      for (const p of this.players) Object.assign(p, { ships: [], received: [], rematch: false, streak: 0, nuke: false, moved: false });
       this.phase = "placing";
+      this.round++;
       this.lastShot = null;
     }
   }
@@ -72,12 +102,12 @@ export class Game {
     const side = (p: Player, own: boolean): SideView => {
       const sunk = sunkIds(p);
       const ships = own || this.phase === "over" ? p.ships : p.ships.filter((s) => sunk.includes(s.id));
-      return { name: p.name, connected: p.connected, ready: p.ships.length > 0, rematch: p.rematch, ships, sunk, received: p.received };
+      return { name: p.name, connected: p.connected, ready: p.ships.length > 0, rematch: p.rematch, ships, sunk, received: p.received, streak: p.streak, nuke: p.nuke, moved: p.moved };
     };
     const foe = this.players[this.other(seat)];
     return {
       code: this.code, seat, phase: this.phase, turn: this.turn, winner: this.winner,
-      lastShot: this.lastShot, me: side(this.players[seat], true), foe: foe ? side(foe, false) : null,
+      lastShot: this.lastShot, round: this.round, bot: this.bot, me: side(this.players[seat], true), foe: foe ? side(foe, false) : null,
     };
   }
 

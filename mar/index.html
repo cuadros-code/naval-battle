@@ -11,6 +11,15 @@
   <body>
     <canvas id="sea"></canvas>
     <output id="tag" aria-hidden="true" hidden></output>
+    <div id="lock" aria-hidden="true" hidden></div>
+    <div id="flight" aria-hidden="true" hidden>
+      <strong id="leg"></strong>
+      <svg viewBox="0 -2 300 50" preserveAspectRatio="none">
+        <clipPath id="run"><rect id="cut" y="-4" height="56" width="0" /></clipPath>
+        <path class="sea" d="M0 44H300" /><path id="path" /><path id="done" clip-path="url(#run)" /><circle id="dot" r="3.6" />
+      </svg>
+      <dl><div><dt>Distancia</dt><dd id="dist"></dd></div><div><dt>Velocidad</dt><dd id="speed"></dd></div><div><dt>Altitud</dt><dd id="alt"></dd></div></dl>
+    </div>
     <div id="root"></div>
     <script type="module" src="./main.tsx"></script>
   </body>

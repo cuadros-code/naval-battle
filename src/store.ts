@@ -1,6 +1,6 @@
 import { io } from "socket.io-client";
 import { create } from "zustand";
-import { type Cell, type LastShot, type Reply, type Session, type Ship, type View, randomFleet } from "../shared/rules.ts";
+import { type Cell, type LastShot, type Level, type Reply, type Session, type Ship, type View, randomFleet } from "../shared/rules.ts";
 import { sounds } from "./sound.ts";
 
 export type Side = "me" | "foe";
@@ -14,7 +14,13 @@ interface State {
   /** Hoja que muestra la cámara. */
   look: Side;
   aim: Cell | null;
+  /** El próximo disparo es la bomba nuclear, y si sus dos casillas van en horizontal. */
+  nuke: boolean;
+  across: boolean;
   draft: Ship[];
+  /** Eligiendo el nuevo puesto de un buque propio, y ese puesto si ya hay uno válido. */
+  moving: boolean;
+  moveTo: Ship | null;
   /** Hay una animación en curso o un disparo sin confirmar. */
   busy: boolean;
   flying: Effect | null;
@@ -24,7 +30,7 @@ interface State {
   ends: number | null;
 }
 export const useGame = create<State>(() => ({
-  online: false, resuming: false, session: null, view: null, look: "me", aim: null,
+  online: false, resuming: false, session: null, view: null, look: "me", aim: null, nuke: false, across: true, moving: false, moveTo: null,
   draft: randomFleet(), busy: false, flying: null, impact: null, notice: null, ends: null,
 }));
 const { setState: set, getState: get } = useGame;
@@ -78,7 +84,7 @@ function goHome(message?: string) {
   localStorage.removeItem(KEY);
   history.replaceState(null, "", location.pathname);
   queue.length = 0;
-  set({ session: null, view: null, look: "me", aim: null, draft: randomFleet(), flying: null, impact: null, busy: false, ends: null });
+  set({ session: null, view: null, look: "me", aim: null, nuke: false, moving: false, moveTo: null, draft: randomFleet(), flying: null, impact: null, busy: false, ends: null });
   if (message) notify(message);
 }
 export const invitedTo = () => new URLSearchParams(location.search).get("sala")?.toUpperCase() ?? "";
@@ -88,7 +94,7 @@ async function enter(event: "create" | "join", payload: object) {
   if (r.ok) save({ code: r.code, token: r.token, lanUrl: r.lanUrl });
   else notify(r.error);
 }
-export const createRoom = (name: string) => enter("create", { name, timed: stage.timed });
+export const createRoom = (name: string, bot?: Level) => enter("create", { name, timed: stage.timed, bot });
 export const joinRoom = (code: string, name: string) => enter("join", { code, name });
 
 export async function placeFleet() {
@@ -96,12 +102,20 @@ export async function placeFleet() {
   if (!r.ok) notify(r.error);
 }
 export async function fire() {
-  const { aim, busy } = get();
+  const { aim, busy, nuke, across } = get();
   if (!aim || busy) return;
   set({ busy: true });
-  const r = await send("fire", aim);
-  if (r.ok) set({ aim: null });
+  const r = await send("fire", nuke ? { ...aim, nuke, h: across } : aim);
+  if (r.ok) set({ aim: null, nuke: false });
   else { set({ busy: false }); notify(r.error); }
+}
+/** Confirma el cambio de posición. */
+export async function moveShip() {
+  const { moveTo, busy } = get();
+  if (!moveTo || busy) return;
+  set({ busy: true });
+  const r = await send("move", moveTo);
+  if (!r.ok) { set({ busy: false }); notify(r.error); }
 }
 export async function askRematch() {
   const r = await send("rematch");
@@ -118,7 +132,7 @@ async function drain() {
   while (queue.length) await present(queue.shift()!);
   draining = false;
   const { view } = get();
-  if (view?.phase === "playing" && view.turn === view.seat) socket.emit("ready");
+  if (view?.phase === "playing" && (view.turn === view.seat || view.bot != null)) socket.emit("ready"); // la máquina espera a que se vea su turno
 }
 async function present(next: View) {
   const prev = get().view;
@@ -130,7 +144,7 @@ async function present(next: View) {
     const { sounds } = stage, time = stage.timing(effect);
     set({ busy: true });
     if (get().look !== board) { set({ look: board }); await pause(time.pan); }
-    set({ flying: effect });
+    set({ flying: effect, notice: null });
     sounds.throw();
     await pause(time.fly);
     if (!get().session) return;
@@ -141,15 +155,21 @@ async function present(next: View) {
     if (!get().session) return;
     if (next.phase === "over") sounds[next.winner === next.seat ? "win" : "lose"]();
     else if (next.turn !== prev.turn && next.turn === next.seat) sounds.turn();
+    if (next.phase === "playing" && next.me.nuke && !prev.me.nuke) notify("Dos impactos seguidos: tienes una bomba nuclear.");
+    if (next.phase === "playing" && next.foe?.nuke && !prev.foe?.nuke) notify(`${next.foe.name} tiene una bomba nuclear.`);
     set({ view: next, look: turnLook, busy: false });
     return;
   }
-  if (next.phase === "placing" && prev?.phase !== "placing") set({ draft: randomFleet(), aim: null, impact: null });
-  // Cambió el turno sin disparo: se agotó el tiempo.
-  if (prev?.phase === "playing" && next.phase === "playing" && prev.turn !== next.turn) {
+  if (next.phase === "placing" && prev?.phase !== "placing") set({ draft: randomFleet(), aim: null, nuke: false, impact: null });
+  if (prev && (prev.turn !== next.turn || prev.phase !== next.phase)) set({ moving: false, moveTo: null });
+  const sailed = !prev || prev.phase !== "playing" ? null : next.me.moved && !prev.me.moved ? "me" : next.foe?.moved && !prev.foe?.moved ? "foe" : null;
+  if (sailed) notify(sailed === "me" ? "Tu buque ya está en su nuevo puesto." : `${next.foe!.name} movió un buque. Te toca.`);
+  if (sailed === "foe") stage.sounds.turn();
+  // Cambió el turno sin disparo ni movimiento: se agotó el tiempo.
+  if (!sailed && prev?.phase === "playing" && next.phase === "playing" && prev.turn !== next.turn) {
     const late = prev.turn === prev.seat;
     notify(late ? "Se acabó tu tiempo. Pierdes el turno." : `A ${next.foe!.name} se le acabó el tiempo. Te toca.`);
-    set({ aim: null });
+    if (late) set({ aim: null }); // si se le acabó al rival, se conserva el blanco preparado
     if (!late) stage.sounds.turn();
   }
   const changed = !prev || prev.phase !== next.phase || prev.turn !== next.turn;

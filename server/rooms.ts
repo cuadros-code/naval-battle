@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import type { Server, Socket } from "socket.io";
-import { type Reply, type Seat, type Session, TURN_MS } from "../shared/rules.ts";
+import { type Level, type Reply, type Seat, type Session, LEVELS, TURN_MS, randomFleet } from "../shared/rules.ts";
+import { decide } from "./bot.ts";
 import { Game } from "./game.ts";
 
 /** `ends` es null mientras quien dispara aún ve la animación anterior. */
@@ -10,8 +11,8 @@ const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const IDLE_MS = 30 * 60_000;
 const MAX_ROOMS = 5000;
 
-/** `watch`: espera máxima a que termine la animación. `grace`: margen para un disparo hecho en el último instante. */
-export function attachRooms(io: Server, lanUrl: string | null, { turn = TURN_MS, watch = 9000, grace = 500 } = {}) {
+/** `watch`: espera máxima a que termine la animación. `grace`: margen para un disparo hecho en el último instante. `think`: lo que tarda la máquina. */
+export function attachRooms(io: Server, lanUrl: string | null, { turn = TURN_MS, watch = 9000, grace = 500, think = [1000, 3000] } = {}) {
   const rooms = new Map<string, Room>();
 
   const newCode = () => {
@@ -32,6 +33,10 @@ export function attachRooms(io: Server, lanUrl: string | null, { turn = TURN_MS,
   const setClock = (room: Room, running: boolean) => {
     clearTimeout(room.clock?.timer);
     room.clock = null;
+    if (botTurn(room)) { // la máquina espera a que la persona termine de ver lo anterior; si no está, hay pausa
+      if (room.sockets[0]) room.clock = { timer: setTimeout(() => play(room), think[0] + Math.random() * (think[1] - think[0]) + (running ? 0 : watch)), ends: running ? Date.now() + turn : null };
+      return sendClock(room);
+    }
     // Sin nadie conectado la partida queda en pausa.
     if (room.timed && room.game.phase === "playing" && room.sockets.some(Boolean)) {
       const timer = setTimeout(() => { room.game.pass(); broadcast(room); newTurn(room); }, turn + grace + (running ? 0 : watch));
@@ -40,7 +45,13 @@ export function attachRooms(io: Server, lanUrl: string | null, { turn = TURN_MS,
     sendClock(room);
   };
   /** Espera a quien dispara; si está desconectado, el tiempo corre ya. */
-  const newTurn = (room: Room) => setClock(room, !room.sockets[room.game.turn]);
+  const newTurn = (room: Room) => setClock(room, !botTurn(room) && !room.sockets[room.game.turn]);
+  const botTurn = ({ game }: Room) => game.bot !== null && game.phase === "playing" && game.turn === 1;
+  const play = (room: Room) => {
+    const order = decide(room.game.viewFor(1), room.game.bot!);
+    if ("move" in order) room.game.move(1, order.move); else room.game.fire(1, order.fire);
+    broadcast(room); newTurn(room);
+  };
   const cleanName = (n: unknown) => (typeof n === "string" ? n.trim().slice(0, 14) : "") || "Capitán";
   const find = (code: unknown) => {
     const room = typeof code === "string" ? rooms.get(code.toUpperCase()) : undefined;
@@ -77,9 +88,10 @@ export function attachRooms(io: Server, lanUrl: string | null, { turn = TURN_MS,
       if (room.clock) sendClock(room, [socket]); else newTurn(room);
       return { code: room.game.code, token: room.tokens[seat], lanUrl };
     };
-    const enter = (room: Room, name: unknown) => {
+    const enter = (room: Room, name: unknown, bot: Level | null = null) => {
       const seat = room.game.join(cleanName(name));
       room.tokens[seat] = randomUUID();
+      if (bot !== null) { room.game.bot = bot; room.tokens[room.game.join(LEVELS[bot])] = randomUUID(); room.game.place(1, randomFleet()); }
       return sit(room, seat);
     };
     const here = () => {
@@ -97,9 +109,9 @@ export function attachRooms(io: Server, lanUrl: string | null, { turn = TURN_MS,
 
     on("create", (p) => {
       if (rooms.size >= MAX_ROOMS) throw new Error("El servidor está lleno. Prueba en unos minutos.");
-      const room: Room = { game: new Game(newCode()), tokens: [], sockets: [null, null], touched: Date.now(), timed: p.timed === true, clock: null };
+      const room: Room = { game: new Game(newCode(), p.timed === true), tokens: [], sockets: [null, null], touched: Date.now(), timed: p.timed === true, clock: null };
       rooms.set(room.game.code, room);
-      return enter(room, p.name);
+      return enter(room, p.name, room.timed && [0, 1, 2].includes(p.bot) ? p.bot : null);
     });
     on("join", (p) => enter(find(p.code), p.name));
     on("resume", (p) => {
@@ -111,9 +123,10 @@ export function attachRooms(io: Server, lanUrl: string | null, { turn = TURN_MS,
     });
     on("place", (p) => { const { room, seat } = here(); room.game.place(seat, p.ships); broadcast(room); newTurn(room); });
     on("fire", (p) => { const { room, seat } = here(); room.game.fire(seat, p); broadcast(room); newTurn(room); });
-    // Quien dispara ya ve el tablero: empieza su tiempo.
-    on("ready", () => { const { room, seat } = here(); if (room.game.turn === seat && room.clock && !room.clock.ends) setClock(room, true); });
-    on("rematch", () => { const { room, seat } = here(); room.game.rematch(seat); broadcast(room); });
+    on("move", (p) => { const { room, seat } = here(); room.game.move(seat, p); broadcast(room); newTurn(room); });
+    // Quien dispara ya ve el tablero, o la persona terminó de ver su disparo contra la máquina: empieza el tiempo.
+    on("ready", () => { const { room, seat } = here(); if ((room.game.turn === seat || botTurn(room)) && room.clock && !room.clock.ends) setClock(room, true); });
+    on("rematch", () => { const { room, seat } = here(); room.game.rematch(seat); if (room.game.bot !== null) { room.game.rematch(1); room.game.place(1, randomFleet()); } broadcast(room); });
     on("leave", () => {
       const { room, seat } = here();
       at = null;

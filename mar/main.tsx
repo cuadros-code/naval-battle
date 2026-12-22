@@ -6,7 +6,7 @@ import "./style.css";
 import { createRoot } from "react-dom/client";
 import { start } from "../src/store.ts";
 import { World } from "./engine/world.ts";
-import { Hud, useLoad } from "./Hud.tsx";
+import { Hud, press, useLoad } from "./Hud.tsx";
 
 createRoot(document.getElementById("root")!).render(<Hud />);
 try {
@@ -14,6 +14,7 @@ try {
   const world = new World(document.getElementById("sea") as HTMLCanvasElement);
   if (import.meta.env.DEV) Object.assign(window, { world });
   await world.load((progress) => useLoad.setState({ progress }));
+  press.fire = () => world.press();
   start();
 } catch (e) {
   console.error(e);
